@@ -1422,7 +1422,7 @@ function renderForecastDashboard(dashboard, filters) {
     document.getElementById('forecastModelSummary').textContent =
         `${methodSummary} · ${filters.days} days of history (${dashboard.dates[0]} through ${dashboard.asOf}) · actual sales are solid; forecasts are dashed.`;
 
-    renderForecastTrendChart(dashboard, forecastProducts, filters);
+    renderForecastTrendChart(dashboard, selected, filters);
     renderForecastModelComparison(forecastProducts);
     renderForecastProductBars(selected, branch, horizon);
     renderForecastBranchChart(selected, horizon);
@@ -1445,9 +1445,30 @@ function summarizeForecastMethods(items) {
 
 function renderForecastTrendChart(dashboard, items, filters) {
     const target = document.getElementById('forecastTrendChart');
+    const branches = filters.branch === 'all' ? dashboard.branches : [filters.branch];
+    target.classList.toggle('forecast-trend-chart-grid', branches.length > 1);
+    target.innerHTML = branches.length > 1 ?
+        `<div class="forecast-trend-branches">${branches.map(branch => {
+            const branchItems = items.map(product => ({
+                product,
+                branchData: product.branchForecasts[branch],
+                result: product.branchForecasts[branch].result,
+            })).filter(item => item.result.sufficient);
+            return `<article class="forecast-trend-branch">
+                <h4>${escapeAdmin(branch)}</h4>
+                <div class="forecast-trend-branch-chart">${renderForecastTrendChartContent(dashboard, branchItems, filters, branch)}</div>
+            </article>`;
+        }).join('')}</div>` :
+        renderForecastTrendChartContent(dashboard, items.map(product => ({
+            product,
+            branchData: product.branchForecasts[branches[0]],
+            result: product.branchForecasts[branches[0]].result,
+        })).filter(item => item.result.sufficient), filters, branches[0]);
+}
+
+function renderForecastTrendChartContent(dashboard, items, filters, branch) {
     if (!items.length) {
-        target.innerHTML = '<p class="empty">Insufficient Data: at least 21 days of history and 3 days with recorded sales are required for a validated forecast.</p>';
-        return;
+        return '<p class="empty">Insufficient Data: at least 21 days of history and 3 days with recorded sales are required for a validated forecast.</p>';
     }
 
     const history = dashboard.dates.map((_, index) =>
@@ -1519,13 +1540,16 @@ function renderForecastTrendChart(dashboard, items, filters) {
     }).join('');
     const title = filters.productId === 'all' ? 'Combined product demand' :
         items[0].product.product_name;
-    target.innerHTML = `<div class="forecast-chart-summary">
+    const chartKey = branch.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const titleId = `forecastTrendSvgTitle-${chartKey}`;
+    const descriptionId = `forecastTrendSvgDescription-${chartKey}`;
+    return `<div class="forecast-chart-summary">
         <div><span>Actual units · ${filters.days} days</span><strong>${forecastNumber(historyTotal, 0)}</strong></div>
         <div><span>Forecast units · ${filters.horizon} days</span><strong>${forecastNumber(forecastTotal, 0)}</strong></div>
     </div>
-    <svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="forecastTrendSvgTitle forecastTrendSvgDescription">
-        <title id="forecastTrendSvgTitle">${escapeAdmin(title)} historical sales and demand forecast</title>
-        <desc id="forecastTrendSvgDescription">Actual daily sales for ${filters.days} days followed by predicted demand for ${filters.horizon} days.</desc>
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${titleId} ${descriptionId}">
+        <title id="${titleId}">${escapeAdmin(branch)} · ${escapeAdmin(title)} historical sales and demand forecast</title>
+        <desc id="${descriptionId}">Actual daily sales for ${filters.days} days followed by predicted demand for ${filters.horizon} days.</desc>
         <text class="forecast-axis-label" x="18" y="${height / 2}" text-anchor="middle" transform="rotate(-90 18 ${height / 2})">Units sold</text>
         ${forecastRegion}${grid}${range}
         <line class="forecast-boundary" x1="${forecastBoundary}" y1="${top}" x2="${forecastBoundary}" y2="${top + chartHeight}"></line>
