@@ -110,7 +110,7 @@ async function loadSupportTickets() {
             const createdAt = new Date(ticket.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
             const status = String(ticket.status || 'open');
             return `
-                <article class="support-ticket-row">
+                <article class="support-ticket-row" data-search-ticket-id="${Number(ticket.ticket_id)}">
                     <div class="support-ticket-meta">
                         <span>#${ticket.ticket_id}</span>
                         <span>${escapeAdmin(ticket.username || 'Customer')}</span>
@@ -226,7 +226,7 @@ function normalizeAdminNavigation() {
 normalizeAdminNavigation();
 wireAdminLogoutConfirmation();
 
-(async function loadAdminPage() {
+window.rsmAdminPageReady = (async function loadAdminPage() {
     const page = location.pathname.endsWith('admin_dashboard.html') ? 'overview' : document.body.dataset.page;
     if (page === 'delivery') {
         window.location.replace('staff_accounts.html');
@@ -263,13 +263,13 @@ wireAdminLogoutConfirmation();
         setupAdminBranchFilter(data.branch || 'all');
         if (page === 'overview') {
             await loadSupportTickets();
-            renderOverview(data);
+            await renderOverview(data);
         }
         if (page === 'inventory') await loadInventory();
         if (page === 'forecasting') await setupForecastDashboard(data.branch || 'all');
         if (page === 'sales') await loadSales();
         if (page === 'delivery') await setupDeliveryQueue();
-        if (page === 'performance') renderPerformance(data);
+        if (page === 'performance') await renderPerformance(data);
         if (page === 'gcash') await setupAdminGcash();
     } catch (error) {
         document.getElementById('pageMessage').textContent = error.message || 'Dashboard data is unavailable.';
@@ -491,7 +491,7 @@ function renderStaffAccounts(staff) {
         <tbody>${staff.map(account => {
             const active = Number(account.is_active) === 1;
             const role = account.role === 'sales' ? 'Sales staff' : 'Delivery staff';
-            return `<tr>
+            return `<tr data-search-staff-id="${Number(account.staff_id)}">
                 <td><strong>${escapeAdmin(account.full_name)}</strong></td>
                 <td>${escapeAdmin(account.email)}</td>
                 <td>${role}</td>
@@ -620,7 +620,7 @@ function drawInventory(filter = document.getElementById('inventoryFilter').value
         const actions = inventoryBranch === 'all' ? '—' : active
             ? `<button type="button" class="text-button" data-edit="${product.product_id}">Edit</button><button type="button" class="text-button archive" data-archive="${product.product_id}">Archive</button>`
             : `<button type="button" class="text-button" data-unarchive="${product.product_id}">Unarchive</button>`;
-        return `<tr class="${Number(product.stock_qty) <= 10 && active ? 'stock-low' : ''}"><td><strong>${escapeAdmin(product.product_name)}</strong>${product.description ? `<small class="product-description">${escapeAdmin(product.description)}</small>` : ''}</td><td>${escapeAdmin(product.category_name || 'Uncategorised')}</td><td>${adminMoney(product.price)}</td><td class="stock-count">${product.stock_qty}</td><td>${status}</td><td class="product-actions">${actions}</td></tr>`;
+        return `<tr class="${Number(product.stock_qty) <= 10 && active ? 'stock-low' : ''}" data-search-product-id="${Number(product.product_id)}"><td><strong>${escapeAdmin(product.product_name)}</strong>${product.description ? `<small class="product-description">${escapeAdmin(product.description)}</small>` : ''}</td><td>${escapeAdmin(product.category_name || 'Uncategorised')}</td><td>${adminMoney(product.price)}</td><td class="stock-count">${product.stock_qty}</td><td>${status}</td><td class="product-actions">${actions}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="empty">No products match this filter.</p>';
     document.querySelectorAll('[data-edit]').forEach(button => button.addEventListener('click', () => editProduct(button.dataset.edit)));
     document.querySelectorAll('[data-archive]').forEach(button => button.addEventListener('click', () => manageProductArchive(button.dataset.archive, 'archive')));
@@ -706,18 +706,17 @@ async function manageProductArchive(productId, action) {
     }
 }
 
-function renderOverview(data) {
+async function renderOverview(data) {
     renderDecisionSupport(data);
-    loadOverviewBranchInsight(data.branch);
-    setupOverviewDateFilter();
+    await Promise.all([loadOverviewBranchInsight(data.branch), setupOverviewDateFilter()]);
 }
 
 let overviewAnalyticsRequest = 0;
 const overviewLowStockThreshold = 10;
 
-function setupOverviewDateFilter() {
+async function setupOverviewDateFilter() {
     const selection = setupAdminDateFilter('overviewDateFilter', loadOverviewAnalytics);
-    if (selection) loadOverviewAnalytics(selection.period, selection.date);
+    if (selection) await loadOverviewAnalytics(selection.period, selection.date);
 }
 
 function setupAdminDateFilter(formId, onApply) {
@@ -1682,8 +1681,8 @@ function renderForecastModelComparison(items) {
         target.innerHTML = '<p class="empty">Insufficient Data for time-based model comparison.</p>';
         return;
     }
-    target.innerHTML = `<div class="table-scroll"><table><thead><tr><th>Method</th><th>Rolling validation MAE ↓</th><th>RMSE</th><th>MAPE*</th><th>Selected for products</th></tr></thead><tbody>${rows.map(row =>
-        `<tr><th scope="row">${escapeAdmin(row.method)}</th><td>${forecastNumber(row.mae, 2)} units</td><td>${forecastNumber(row.rmse, 2)} units</td><td>${row.mape === null ? 'N/A' : `${forecastNumber(row.mape, 1)}%`}</td><td>${row.selectedCount}</td></tr>`
+    target.innerHTML = `<div class="table-scroll"><table><thead><tr><th>Method</th><th id="forecastMaeHeader">Rolling validation MAE ↓</th><th id="forecastRmseHeader">RMSE</th><th id="forecastMapeHeader">MAPE*</th><th>Selected for products</th></tr></thead><tbody>${rows.map(row =>
+        `<tr data-search-model="${escapeAdmin(row.method)}"><th scope="row">${escapeAdmin(row.method)}</th><td>${forecastNumber(row.mae, 2)} units</td><td>${forecastNumber(row.rmse, 2)} units</td><td>${row.mape === null ? 'N/A' : `${forecastNumber(row.mape, 1)}%`}</td><td>${row.selectedCount}</td></tr>`
     ).join('')}</tbody></table></div><p class="forecast-chart-note">Scores aggregate ${rows[0].observations} older held-out product-days across forecastable products; the latest 7 days are reserved as a separate holdout. *MAPE excludes days with zero actual sales. A lower error is better.</p>`;
 }
 
@@ -2151,7 +2150,7 @@ function renderSales(orders) {
             const items = Array.isArray(order.items) ? order.items : [];
             const products = items.map(item => `<span>${escapeAdmin(item.product_name)}</span>`).join('');
             const quantities = items.map(item => `<span>${Number(item.quantity)}</span>`).join('');
-            return `<tr>
+            return `<tr data-search-sale-id="${Number(order.order_id || order.sale_id)}">
                 <td>${escapeAdmin(order.sale_number || `#${order.order_id}`)}</td>
                 <td>${escapeAdmin(order.sale_type || 'Online')}</td>
                 <td>${escapeAdmin(order.username)}</td>
@@ -2216,13 +2215,13 @@ let performanceDateSelection = null;
 let performanceAnalyticsRequest = 0;
 let performanceRefreshBound = false;
 
-function renderPerformance(data) {
+async function renderPerformance(data) {
     performanceDateSelection = setupAdminDateFilter('performanceDateFilter', (period, date) => {
         performanceDateSelection = { period, date };
         loadPerformanceAnalytics(period, date);
     });
     if (!performanceDateSelection) throw new Error('The performance date filter is unavailable.');
-    loadPerformanceAnalytics(performanceDateSelection.period, performanceDateSelection.date);
+    await loadPerformanceAnalytics(performanceDateSelection.period, performanceDateSelection.date);
 
     if (!performanceRefreshBound) {
         window.setInterval(() => {
@@ -2305,7 +2304,7 @@ function renderBranchComparison(branchData) {
         return;
     }
     const highestRevenue = Math.max(...branches.map(branch => branch.revenue), 0);
-    document.getElementById('branchComparison').innerHTML = `<div class="comparison-table"><div class="comparison-row comparison-heading"><span>Branch</span><span>Revenue</span><span>Orders</span><span>Fulfillment</span><span>Score</span></div>${branches.map((branch, index) => `<div class="comparison-row"><span class="branch-name"><b class="rank">${index + 1}</b>${escapeAdmin(branch.name)}</span><span>${adminMoney(branch.revenue)}<i class="mini-bar"><em style="width:${highestRevenue ? Math.round((branch.revenue / highestRevenue) * 100) : 0}%;background:${branchColor(branch.name, index)}"></em></i></span><span>${branch.orders}</span><span>${branch.fulfillment}%</span><strong>${branch.score}</strong></div>`).join('')}</div><div class="comparison-summary"><span><b>Top branch</b> ${escapeAdmin(branches[0].name)}</span><span><b>Needs attention</b> ${escapeAdmin(branches[branches.length - 1].name)} · ${branches[branches.length - 1].open} open deliveries</span></div>`;
+    document.getElementById('branchComparison').innerHTML = `<div class="comparison-table"><div class="comparison-row comparison-heading"><span>Branch</span><span>Revenue</span><span>Orders</span><span>Fulfillment</span><span>Score</span></div>${branches.map((branch, index) => `<div class="comparison-row" data-search-branch="${escapeAdmin(branch.name)}"><span class="branch-name"><b class="rank">${index + 1}</b>${escapeAdmin(branch.name)}</span><span>${adminMoney(branch.revenue)}<i class="mini-bar"><em style="width:${highestRevenue ? Math.round((branch.revenue / highestRevenue) * 100) : 0}%;background:${branchColor(branch.name, index)}"></em></i></span><span>${branch.orders}</span><span>${branch.fulfillment}%</span><strong>${branch.score}</strong></div>`).join('')}</div><div class="comparison-summary"><span><b>Top branch</b> ${escapeAdmin(branches[0].name)}</span><span><b>Needs attention</b> ${escapeAdmin(branches[branches.length - 1].name)} · ${branches[branches.length - 1].open} open deliveries</span></div>`;
 }
 
 function renderPerformanceCharts(branchData, monthlySales, date) {

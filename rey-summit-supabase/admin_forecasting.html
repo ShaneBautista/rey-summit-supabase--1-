@@ -5,10 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Forecasting | Rey Summit</title>
-    <link rel="stylesheet" href="admin_sections.css?v=44">
+    <link rel="stylesheet" href="admin_sections.css?v=45">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
     <script src="supabase-config.js"></script>
-    <script src="supabase-api.js"></script>
+    <script src="supabase-api.js?v=2"></script>
 </head>
 
 <body data-page="forecasting">
@@ -61,18 +61,18 @@
                 </div>
             </section>
             <p id="pageMessage" class="empty forecast-message" role="alert"></p>
-            <section class="grid forecast-metrics">
-                <article class="metric">
+            <section class="grid forecast-metrics" id="forecastMetricsPanel">
+                <article class="metric" id="forecastUnitsMetric">
                     <div class="metric-label">Predicted Units Sold</div><strong id="forecastOrders">--</strong><span id="forecastUnitsNote">Expected demand for the selected period.</span>
                 </article>
-                <article class="metric">
+                <article class="metric" id="forecastShortageMetric">
                     <div class="metric-label">Expected Stock Shortage</div><strong id="forecastShortage">--</strong><span id="forecastShortageNote">Products whose 7-day demand exceeds stock.</span>
                 </article>
-                <article class="metric">
+                <article class="metric" id="forecastRestockMetric">
                     <div class="metric-label">Recommended Restock Quantity</div><strong id="forecastRestock">--</strong><span id="forecastRestockNote">Planning estimate; approval is required.</span>
                 </article>
             </section>
-            <section class="panel forecast-revenue-panel">
+            <section class="panel forecast-revenue-panel" id="forecastRevenuePanel">
                 <div class="forecast-revenue-panel-head">
                     <div>
                         <h3>Predicted Revenue</h3>
@@ -82,7 +82,7 @@
                 </div>
                 <div id="forecastRevenueChart" class="forecast-revenue-chart"><p class="empty">Loading revenue forecast…</p></div>
             </section>
-            <section class="panel">
+            <section class="panel" id="forecastHistoryPanel">
                 <div class="panel-head">
                     <div>
                         <h3>Historical sales and demand forecast</h3>
@@ -91,12 +91,12 @@
                 </div>
                 <div id="forecastTrendChart" class="forecast-chart"><p class="empty">Loading forecast…</p></div>
             </section>
-            <section class="panel">
+            <section class="panel" id="forecastValidationPanel">
                 <h3>Forecast model validation</h3>
                 <p class="panel-note">Models are compared using expanding, time-ordered 7-day validation folds on older history. The final 7 days are held out from model selection for separate evaluation. The lowest validation MAE model is selected separately for each product. Forecasts are non-negative and capped at twice the highest observed daily demand.</p>
                 <div id="forecastModelTable"><p class="empty">Loading model comparison…</p></div>
             </section>
-            <section class="forecast-chart-grid">
+            <section class="forecast-chart-grid" id="forecastProductDemandPanel">
                 <article class="panel">
                     <h3>Product demand</h3>
                     <p class="panel-note">Predicted units for the selected forecast period.</p>
@@ -108,24 +108,25 @@
                     <div id="forecastBranchChart"><p class="empty">Loading forecast…</p></div>
                 </article>
             </section>
-            <section class="panel">
+            <section class="panel" id="forecastDailyDemandPanel">
                 <h3>Daily demand forecast</h3>
                 <p class="panel-note">Daily predicted units for the selected product or combined product demand.</p>
                 <div id="forecastDailyTable"><p class="empty">Loading forecast…</p></div>
             </section>
-            <section class="panel">
+            <section class="panel" id="forecastInventoryPanel">
                 <h3>Inventory recommendations</h3>
                 <p class="panel-note" id="forecastInventoryNote">Estimates do not change inventory or create purchase orders.</p>
                 <div id="forecastInventoryTable"><p class="empty">Loading inventory…</p></div>
             </section>
-            <section class="panel">
+            <section class="panel" id="forecastInsightsPanel">
                 <h3>Demand insights</h3>
                 <div id="forecastInsights" class="forecast-insights"><p class="empty">Calculating supported insights…</p></div>
             </section>
         </main>
     </div>
     <script src="sales_forecast.js?v=1"></script>
-    <script src="admin_sections.js?v=37"></script>
+    <script src="admin_sections.js?v=38"></script>
+    <script src="global-search.js?v=1"></script>
 </body>
 
 </html>

@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Overview | Rey Summit</title>
-    <link rel="stylesheet" href="admin_sections.css?v=38">
+    <link rel="stylesheet" href="admin_sections.css?v=39">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
     <script src="supabase-config.js"></script>
-    <script src="supabase-api.js"></script>
+    <script src="supabase-api.js?v=2"></script>
 </head>
 <body data-page="overview">
     <div class="shell">
@@ -75,44 +75,44 @@
                     </div>
                 </div>
                 <div class="grid overview-kpis" aria-label="Key performance indicators">
-                    <article class="metric">
+                    <article class="metric" id="overviewMetricRevenue">
                         <span class="metric-label">Total Revenue</span>
                         <strong id="overviewTotalRevenue">—</strong>
                         <span>Completed sales</span>
                     </article>
-                    <article class="metric">
+                    <article class="metric" id="overviewMetricOrders">
                         <span class="metric-label">Total Orders</span>
                         <strong id="overviewTotalOrders">—</strong>
                         <span>Orders and counter sales placed</span>
                     </article>
-                    <article class="metric">
+                    <article class="metric" id="overviewMetricProductsSold">
                         <span class="metric-label">Products Sold</span>
                         <strong id="overviewProductsSold">—</strong>
                         <span>Units from completed sales</span>
                     </article>
-                    <article class="metric">
+                    <article class="metric" id="overviewMetricLowStock">
                         <span class="metric-label">Low Stock Products</span>
                         <strong id="overviewLowStockProducts">—</strong>
                         <span>10 units or fewer</span>
                     </article>
-                    <article class="metric">
+                    <article class="metric" id="overviewMetricCompletedOrders">
                         <span class="metric-label">Completed Orders</span>
                         <strong id="overviewCompletedOrders">—</strong>
                         <span>Completed orders and sales</span>
                     </article>
-                    <article class="metric">
+                    <article class="metric" id="overviewMetricPendingPayments">
                         <span class="metric-label">Pending Payments</span>
                         <strong id="overviewPendingPayments">—</strong>
                         <span>Waiting for verification</span>
                     </article>
-                    <article class="metric overview-best-branch">
+                    <article class="metric overview-best-branch" id="overviewMetricBestBranch">
                         <span class="metric-label">Best Performing Branch</span>
                         <strong id="overviewBestBranch">—</strong>
                         <span id="overviewBestBranchRevenue">Highest completed revenue</span>
                     </article>
                 </div>
                 <div class="overview-chart-grid">
-                    <section class="analytics-card overview-chart-card" aria-labelledby="branchSalesTitle">
+                    <section class="analytics-card overview-chart-card" id="overviewBranchSalesPanel" aria-labelledby="branchSalesTitle">
                         <div class="analytics-heading">
                             <div>
                                 <h4 id="branchSalesTitle">Branch Sales Comparison</h4>
@@ -123,7 +123,7 @@
                             <p class="empty">Loading branch sales...</p>
                         </div>
                     </section>
-                    <section class="analytics-card overview-chart-card" aria-labelledby="dailyOrdersTitle">
+                    <section class="analytics-card overview-chart-card" id="overviewDailyOrdersPanel" aria-labelledby="dailyOrdersTitle">
                         <div class="analytics-heading">
                             <div>
                                 <h4 id="dailyOrdersTitle">Daily Order Trends</h4>
@@ -134,7 +134,7 @@
                             <p class="empty">Loading daily order trends...</p>
                         </div>
                     </section>
-                    <section class="analytics-card overview-chart-card overview-stock-card" aria-labelledby="inventoryStockTitle">
+                    <section class="analytics-card overview-chart-card overview-stock-card" id="overviewInventoryStockPanel" aria-labelledby="inventoryStockTitle">
                         <div class="analytics-heading">
                             <div>
                                 <h4 id="inventoryStockTitle">Inventory Stock Levels</h4>
@@ -151,7 +151,7 @@
             <section class="panel analytics-panel" aria-labelledby="analyticsTitle">
                 <h3 id="analyticsTitle">Business analytics</h3>
                 <p class="panel-note">Sales and order activity from your database</p>
-                <div class="revenue-panel">
+                <div class="revenue-panel" id="overviewRevenuePanel">
                     <div class="analytics-heading">
                         <div>
                             <h4>Revenue trend</h4>
@@ -164,7 +164,7 @@
                     </div>
                 </div>
                 <div class="analytics-grid">
-                    <section class="analytics-card" aria-labelledby="orderStatusTitle">
+                    <section class="analytics-card" id="overviewOrderStatusPanel" aria-labelledby="orderStatusTitle">
                         <div class="analytics-heading">
                             <div>
                                 <h4 id="orderStatusTitle">Order status</h4>
@@ -175,7 +175,7 @@
                             <p class="empty">Loading order statuses...</p>
                         </div>
                     </section>
-                    <section class="analytics-card" aria-labelledby="topProductsTitle">
+                    <section class="analytics-card" id="overviewTopProductsPanel" aria-labelledby="topProductsTitle">
                         <div class="analytics-heading">
                             <div>
                                 <h4 id="topProductsTitle">Top products</h4>
@@ -189,7 +189,7 @@
                 </div>
             </section>
 
-            <section class="panel dss-panel" aria-labelledby="dssTitle">
+            <section class="panel dss-panel" id="overviewDssPanel" aria-labelledby="dssTitle">
                 <div class="panel-head">
                     <div>
                         <h3 id="dssTitle">Decision-support insights</h3>
@@ -203,7 +203,7 @@
                 <p class="dss-disclaimer">These are data-based estimates and recommendations only. The Admin/Owner makes all final decisions.</p>
             </section>
 
-            <section class="panel support-tickets-panel" aria-labelledby="supportTicketsTitle">
+            <section class="panel support-tickets-panel" id="overviewSupportTicketsPanel" aria-labelledby="supportTicketsTitle">
                 <div class="panel-head">
                     <div>
                         <h3 id="supportTicketsTitle">Customer support tickets</h3>
@@ -243,6 +243,7 @@
             </section>
         </main>
     </div>
-    <script src="admin_sections.js?v=25"></script>
+    <script src="admin_sections.js?v=26"></script>
+    <script src="global-search.js?v=1"></script>
 </body>
 </html>

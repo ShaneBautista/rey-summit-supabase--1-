@@ -361,7 +361,11 @@
             p_period: q.get('period'),
             p_date: q.get('date'),
         }),
-        'admin_branch_comparison.php': () => rpc('rsm_admin_branch_comparison', { p_branch: adminBranch() }),
+        'admin_branch_comparison.php': (o, q) => {
+            const branch = q.get('branch') || adminBranch();
+            if (branch !== 'all' && !BRANCHES.includes(branch)) return fail('Choose a valid branch.', 422);
+            return rpc('rsm_admin_branch_comparison', { p_branch: branch });
+        },
         'admin_delivery_data.php': () => rpc('rsm_admin_delivery_data', { p_branch: adminBranch() }),
         'admin_update_order.php': async (o) => {
             const f = readBody(o.body);
