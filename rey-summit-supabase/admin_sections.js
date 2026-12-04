@@ -1296,11 +1296,13 @@ async function setupForecastDashboard(initialBranch) {
             status.textContent = 'Forecast data unavailable';
             status.classList.remove('is-loading');
             message.textContent = `${error.message || 'Could not load forecast data.'} To enable this dashboard, review and run supabase/forecast_dashboard_analytics.sql in the Supabase SQL Editor.`;
-            ['forecastRevenue', 'forecastOrders', 'forecastMae', 'forecastTopProduct', 'forecastShortage', 'forecastRestock']
+            ['forecastRevenue', 'forecastOrders', 'forecastShortage', 'forecastRestock']
                 .forEach(id => { document.getElementById(id).textContent = 'Unavailable'; });
-            ['forecastRevenueNote', 'forecastUnitsNote', 'forecastMaeNote', 'forecastTopProductNote',
-                'forecastShortageNote', 'forecastRestockNote']
+            ['forecastRevenueNote', 'forecastUnitsNote', 'forecastShortageNote', 'forecastRestockNote']
                 .forEach(id => { document.getElementById(id).textContent = 'Forecast data unavailable.'; });
+            const revenueChart = document.getElementById('forecastRevenueChart');
+            delete revenueChart.dataset.revenueChartData;
+            revenueChart.innerHTML = '<p class="empty">Forecast data is unavailable.</p>';
             document.getElementById('forecastModelSummary').textContent = 'Actual sales could not be loaded; no forecasts or recommendations are displayed.';
             document.getElementById('forecastInventoryNote').textContent = 'Recommendations are unavailable because current sales and inventory data could not be loaded.';
             document.getElementById('forecastTrendChart').innerHTML = '<p class="empty">Forecast data is unavailable. No sample or generated sales are shown.</p>';
@@ -1321,8 +1323,11 @@ async function setupForecastDashboard(initialBranch) {
 }
 
 function setForecastDashboardLoading() {
-    ['forecastRevenue', 'forecastOrders', 'forecastMae', 'forecastTopProduct', 'forecastShortage', 'forecastRestock']
+    ['forecastRevenue', 'forecastOrders', 'forecastShortage', 'forecastRestock']
         .forEach(id => { document.getElementById(id).textContent = 'Loading…'; });
+    const revenueChart = document.getElementById('forecastRevenueChart');
+    delete revenueChart.dataset.revenueChartData;
+    revenueChart.innerHTML = '<p class="empty">Loading revenue forecast…</p>';
     document.getElementById('forecastModelSummary').textContent = 'Refreshing actual sales history and validating candidate models…';
     document.getElementById('forecastTrendChart').innerHTML = '<p class="empty">Loading actual sales and forecast…</p>';
     document.getElementById('forecastModelTable').innerHTML = '<p class="empty">Validating models…</p>';
@@ -1367,43 +1372,27 @@ function renderForecastDashboard(dashboard, filters) {
             revenue: forecastHorizonTotal(result, horizon) * Number(product.price || 0),
         };
     });
+    const dailyRevenue = forecastProducts.length ? Array.from({ length: horizon }, (_, index) =>
+        forecastProducts.reduce((total, item) =>
+            total + item.result.forecast[index] * Number(item.product.price || 0), 0)) : [];
+    const historyRevenue = forecastProducts.length ? dashboard.dates.map((_, index) =>
+        forecastProducts.reduce((total, item) =>
+            total + item.branchData.history[index] * Number(item.product.price || 0), 0)) : [];
+    const historyCount = historyRevenue.length;
+    const historyDates = dashboard.dates.slice(-historyCount);
 
     document.getElementById('reportDate').textContent = `Last generated ${generated}`;
     document.getElementById('forecastRevenueNote').textContent =
-        `Selected period at current listed prices · ${forecastProducts.length}/${selected.length} products forecastable`;
+        `Historical sales and forecast valued at current listed prices · ${forecastProducts.length}/${selected.length} products forecastable`;
     document.getElementById('forecastUnitsNote').textContent =
         `Expected demand for the next ${horizon} days · ${branch === 'all' ? 'all branches combined' : branch}`;
     document.getElementById('forecastInventoryNote').textContent =
         'Restock estimates compare 7-day demand with branch stock. Supplier lead time and safety stock are not tracked; suggestions do not change inventory or create orders.';
     document.getElementById('forecastRevenue').textContent = forecastProducts.length ?
         adminMoney(forecastProducts.reduce((total, item) => total + item.revenue, 0)) : 'Insufficient Data';
+    renderForecastRevenueChart(historyRevenue, dailyRevenue, historyDates, dashboard.asOf);
     document.getElementById('forecastOrders').textContent = forecastProducts.length ?
         forecastNumber(forecastProducts.reduce((total, item) => total + item.demand, 0)) : 'Insufficient Data';
-
-    const accuracyRows = forecastProducts.filter(item => item.result.metrics.observations > 0);
-    const observationCount = accuracyRows.reduce((total, item) => total + item.result.metrics.observations, 0);
-    if (observationCount) {
-        const mae = accuracyRows.reduce((total, item) => total +
-            item.result.metrics.mae * item.result.metrics.observations, 0) / observationCount;
-        const rmse = Math.sqrt(accuracyRows.reduce((total, item) => total +
-            item.result.metrics.rmse ** 2 * item.result.metrics.observations, 0) / observationCount);
-        const mapeCount = accuracyRows.reduce((total, item) => total + item.result.metrics.mapeObservations, 0);
-        const mape = mapeCount ? accuracyRows.reduce((total, item) => total +
-            (item.result.metrics.mape || 0) * item.result.metrics.mapeObservations, 0) / mapeCount : null;
-        document.getElementById('forecastMae').textContent = `${forecastNumber(mae, 2)} units`;
-        document.getElementById('forecastMaeNote').textContent =
-            `Untouched 7-day holdout · RMSE ${forecastNumber(rmse, 2)} · ${mape === null ? 'MAPE unavailable' : `MAPE ${forecastNumber(mape, 1)}% on nonzero days`}`;
-    } else {
-        document.getElementById('forecastMae').textContent = 'Insufficient Data';
-        document.getElementById('forecastMaeNote').textContent = 'Not enough held-out sales days to validate a model.';
-    }
-
-    const topProduct = forecastProducts.slice().sort((first, second) => second.demand - first.demand)[0];
-    document.getElementById('forecastTopProduct').textContent = topProduct ?
-        topProduct.product.product_name : 'Insufficient Data';
-    document.getElementById('forecastTopProductNote').textContent = topProduct ?
-        `${forecastNumber(topProduct.demand)} units in ${horizon} days · highest among forecastable products` :
-        'No reliable product forecast is available.';
 
     const shortageRows = forecastProducts.filter(item => item.branchData.stock < item.demand7);
     const restockTotal = shortageRows.reduce((total, item) =>
@@ -1443,6 +1432,98 @@ function summarizeForecastMethods(items) {
         .join(' · ');
 }
 
+function renderForecastRevenueChart(historyValues, forecastValues, historyDates, asOf) {
+    const target = document.getElementById('forecastRevenueChart');
+    if (!forecastValues.length) {
+        delete target.dataset.revenueChartData;
+        target.innerHTML = '<p class="empty">Insufficient Data for a revenue forecast.</p>';
+        return;
+    }
+
+    target.dataset.revenueChartData = JSON.stringify({
+        history: historyValues,
+        forecast: forecastValues,
+        historyDates,
+        asOf,
+    });
+    if (!target.dataset.resizeListenerAttached) {
+        target.dataset.resizeListenerAttached = 'true';
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+            window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(() => {
+                const chart = document.getElementById('forecastRevenueChart');
+                if (!chart || !chart.dataset.revenueChartData) return;
+                const data = JSON.parse(chart.dataset.revenueChartData);
+                renderForecastRevenueChart(data.history, data.forecast, data.historyDates, data.asOf);
+            }, 120);
+        });
+    }
+    const historyCount = historyValues.length;
+    const values = historyValues.concat(forecastValues);
+    const pointCount = values.length;
+    const width = Math.max(target.clientWidth, 360);
+    const height = width < 700 ? 220 : 300;
+    const left = width < 700 ? 68 : 112;
+    const right = width < 700 ? 16 : 24;
+    const top = 18;
+    const bottom = 38;
+    const chartWidth = width - left - right;
+    const chartHeight = height - top - bottom;
+    const maximum = Math.max(...values, 0);
+    const rawStep = maximum > 0 ? maximum / 3 : 1;
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+    const normalizedStep = rawStep / magnitude;
+    const step = (normalizedStep <= 1 ? 1 :
+        normalizedStep <= 2 ? 2 :
+            normalizedStep <= 2.5 ? 2.5 :
+                normalizedStep <= 5 ? 5 : 10) * magnitude;
+    const axisMaximum = step * 3;
+    const xAt = index =>
+        left + (pointCount === 1 ? chartWidth / 2 : chartWidth * index / (pointCount - 1));
+    const pointFor = (value, index) => ({
+        x: xAt(index),
+        y: top + chartHeight * (1 - value / axisMaximum),
+    });
+    const historyPoints = historyValues.map(pointFor);
+    const forecastPoints = forecastValues.map((value, index) =>
+        pointFor(value, historyCount + index));
+    const line = historyPoints.concat(forecastPoints);
+    const linePoints = points => points.map(point => `${point.x},${point.y}`).join(' ');
+    const gridLines = Array.from({ length: 4 }, (_, index) => {
+        const value = axisMaximum - step * index;
+        const y = top + chartHeight * index / 3;
+        const label = adminMoney(value).replace(/\.00$/, '');
+        return `<g><line class="forecast-revenue-grid-line" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"></line><text class="forecast-revenue-axis-label" x="${left - 6}" y="${y + 3}" text-anchor="end">${label}</text></g>`;
+    }).join('');
+    const futureDates = forecastValues.map((_, index) => {
+        const date = new Date(`${asOf}T00:00:00Z`);
+        date.setUTCDate(date.getUTCDate() + index + 1);
+        return date.toISOString().slice(0, 10);
+    });
+    const dates = historyDates.concat(futureDates);
+    const labelIndexes = Array.from(new Set([
+        0,
+        Math.floor((pointCount - 1) / 2),
+        historyCount ? historyCount - 1 : 0,
+        pointCount - 1,
+    ]));
+    const labels = labelIndexes.map(index => {
+        const date = new Date(`${dates[index]}T00:00:00Z`);
+        const label = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+        const anchor = pointCount === 1 || (index !== 0 && index !== pointCount - 1) ?
+            'middle' : index === 0 ? 'start' : 'end';
+        return `<text class="forecast-revenue-date-label" x="${xAt(index)}" y="${height - 3}" text-anchor="${anchor}">${label}</text>`;
+    }).join('');
+    target.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="forecastRevenueChartTitle forecastRevenueChartDescription">
+        <title id="forecastRevenueChartTitle">Daily revenue trend and forecast</title>
+        <desc id="forecastRevenueChartDescription">Historical revenue valued at current prices followed by predicted daily revenue on one continuous line.</desc>
+        ${gridLines}
+        <polyline class="forecast-revenue-line" points="${linePoints(line)}"></polyline>
+        ${labels}
+    </svg>`;
+}
+
 function renderForecastTrendChart(dashboard, items, filters) {
     const target = document.getElementById('forecastTrendChart');
     const branches = filters.branch === 'all' ? dashboard.branches : [filters.branch];
@@ -1453,7 +1534,7 @@ function renderForecastTrendChart(dashboard, items, filters) {
                 product,
                 branchData: product.branchForecasts[branch],
                 result: product.branchForecasts[branch].result,
-            })).filter(item => item.result.sufficient);
+            }));
             return `<article class="forecast-trend-branch">
                 <h4>${escapeAdmin(branch)}</h4>
                 <div class="forecast-trend-branch-chart">${renderForecastTrendChartContent(dashboard, branchItems, filters, branch)}</div>
@@ -1463,23 +1544,24 @@ function renderForecastTrendChart(dashboard, items, filters) {
             product,
             branchData: product.branchForecasts[branches[0]],
             result: product.branchForecasts[branches[0]].result,
-        })).filter(item => item.result.sufficient), filters, branches[0]);
+        })), filters, branches[0]);
 }
 
 function renderForecastTrendChartContent(dashboard, items, filters, branch) {
     if (!items.length) {
-        return '<p class="empty">Insufficient Data: at least 21 days of history and 3 days with recorded sales are required for a validated forecast.</p>';
+        return '<p class="empty">No product sales history is available for this selection.</p>';
     }
 
     const history = dashboard.dates.map((_, index) =>
         items.reduce((total, item) => total + item.branchData.history[index], 0));
-    const forecast = Array.from({ length: filters.horizon }, (_, index) =>
-        items.reduce((total, item) => total + item.result.forecast[index], 0));
-    const showRange = items.every(item => item.result.interval);
+    const forecastItems = items.filter(item => item.result.sufficient);
+    const forecast = forecastItems.length ? Array.from({ length: filters.horizon }, (_, index) =>
+        forecastItems.reduce((total, item) => total + item.result.forecast[index], 0)) : [];
+    const showRange = forecastItems.length > 0 && forecastItems.every(item => item.result.interval);
     const lower = showRange ? forecast.map((value, index) => Math.max(0, value +
-        items.reduce((total, item) => total + item.result.interval.lowerError, 0))) : [];
+        forecastItems.reduce((total, item) => total + item.result.interval.lowerError, 0))) : [];
     const upper = showRange ? forecast.map((value, index) => Math.max(lower[index], value +
-        items.reduce((total, item) => total + item.result.interval.upperError, 0))) : [];
+        forecastItems.reduce((total, item) => total + item.result.interval.upperError, 0))) : [];
     const historyTotal = history.reduce((total, value) => total + value, 0);
     const forecastTotal = forecast.reduce((total, value) => total + value, 0);
     const maximum = Math.max(...history, ...forecast, ...upper, 1);
@@ -1501,10 +1583,10 @@ function renderForecastTrendChartContent(dashboard, items, filters, branch) {
     const y = value => top + chartHeight - chartHeight * value / axisMaximum;
     const historyPath = history.map((value, index) =>
         `${index ? 'L' : 'M'} ${x(index)} ${y(value)}`).join(' ');
-    const forecastPath = [history[history.length - 1], ...forecast].map((value, index) => {
+    const forecastPath = forecastItems.length ? [history[history.length - 1], ...forecast].map((value, index) => {
         const pointIndex = history.length - 1 + index;
         return `${index ? 'L' : 'M'} ${x(pointIndex)} ${y(value)}`;
-    }).join(' ');
+    }).join(' ') : '';
     let range = '';
     if (showRange) {
         const upperPoints = upper.map((value, index) => `${x(history.length + index)} ${y(value)}`);
@@ -1512,8 +1594,9 @@ function renderForecastTrendChartContent(dashboard, items, filters, branch) {
         const points = [`${x(history.length - 1)} ${y(history[history.length - 1])}`, ...upperPoints, ...lowerPoints].join(' ');
         range = `<polygon class="forecast-uncertainty" points="${points}"></polygon>`;
     }
-    const forecastBoundary = (x(history.length - 1) + x(history.length)) / 2;
-    const forecastRegion = `<rect class="forecast-region" x="${forecastBoundary}" y="${top}" width="${width - right - forecastBoundary}" height="${chartHeight}"></rect>`;
+    const forecastBoundary = forecastItems.length ? (x(history.length - 1) + x(history.length)) / 2 : null;
+    const forecastRegion = forecastItems.length ?
+        `<rect class="forecast-region" x="${forecastBoundary}" y="${top}" width="${width - right - forecastBoundary}" height="${chartHeight}"></rect>` : '';
     const grid = Array.from({ length: 5 }, (_, index) => {
         const value = axisMaximum * (4 - index) / 4;
         const lineY = top + chartHeight * index / 4;
@@ -1530,10 +1613,10 @@ function renderForecastTrendChartContent(dashboard, items, filters, branch) {
     };
     const actualPoints = history.map((value, index) =>
         `<circle class="forecast-point forecast-actual-point" cx="${x(index)}" cy="${y(value)}" r="2.5"><title>${dateAtPoint(index)} · Actual sales: ${forecastNumber(value, 1)} units</title></circle>`).join('');
-    const predictedPoints = forecast.map((value, index) => {
+    const predictedPoints = forecastItems.length ? forecast.map((value, index) => {
         const pointIndex = history.length + index;
         return `<circle class="forecast-point forecast-predicted-point" cx="${x(pointIndex)}" cy="${y(value)}" r="3"><title>${dateAtPoint(pointIndex)} · Predicted demand: ${forecastNumber(value, 1)} units</title></circle>`;
-    }).join('');
+    }).join('') : '';
     const labels = Array.from({ length: 6 }, (_, index) => {
         const pointIndex = Math.round((count - 1) * index / 5);
         return `<text class="forecast-axis-label" x="${x(pointIndex)}" y="${height - 25}" text-anchor="middle">${dateAtPoint(pointIndex).slice(5)}</text>`;
@@ -1543,26 +1626,34 @@ function renderForecastTrendChartContent(dashboard, items, filters, branch) {
     const chartKey = branch.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const titleId = `forecastTrendSvgTitle-${chartKey}`;
     const descriptionId = `forecastTrendSvgDescription-${chartKey}`;
+    const forecastSummary = forecastItems.length ?
+        `<strong>${forecastNumber(forecastTotal, 0)}</strong>` : '<strong>Unavailable</strong>';
+    const forecastMessage = forecastItems.length ?
+        (showRange ? 'The shaded area shows the range of errors seen during model checks. It is an estimate, not a guarantee.' :
+            'The estimated range is hidden because there is not enough past model-check data.') :
+        'Forecast unavailable: at least 21 days of history and 3 days with recorded sales are required. Showing actual sales only.';
     return `<div class="forecast-chart-summary">
         <div><span>Actual units · ${filters.days} days</span><strong>${forecastNumber(historyTotal, 0)}</strong></div>
-        <div><span>Forecast units · ${filters.horizon} days</span><strong>${forecastNumber(forecastTotal, 0)}</strong></div>
+        <div><span>Forecast units · ${filters.horizon} days</span>${forecastSummary}</div>
     </div>
     <svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${titleId} ${descriptionId}">
         <title id="${titleId}">${escapeAdmin(branch)} · ${escapeAdmin(title)} historical sales and demand forecast</title>
-        <desc id="${descriptionId}">Actual daily sales for ${filters.days} days followed by predicted demand for ${filters.horizon} days.</desc>
+        <desc id="${descriptionId}">${forecastItems.length ?
+            `Actual daily sales for ${filters.days} days followed by predicted demand for ${filters.horizon} days.` :
+            `Actual daily sales for ${filters.days} days. A forecast is unavailable because the history does not meet minimum validation requirements.`}</desc>
         <text class="forecast-axis-label" x="18" y="${height / 2}" text-anchor="middle" transform="rotate(-90 18 ${height / 2})">Units sold</text>
         ${forecastRegion}${grid}${range}
-        <line class="forecast-boundary" x1="${forecastBoundary}" y1="${top}" x2="${forecastBoundary}" y2="${top + chartHeight}"></line>
+        ${forecastItems.length ? `<line class="forecast-boundary" x1="${forecastBoundary}" y1="${top}" x2="${forecastBoundary}" y2="${top + chartHeight}"></line>
         <text class="forecast-region-label" x="${left + 8}" y="${top + 14}">Actual</text>
-        <text class="forecast-region-label" x="${forecastBoundary + 8}" y="${top + 14}">Forecast</text>
+        <text class="forecast-region-label" x="${forecastBoundary + 8}" y="${top + 14}">Forecast</text>` : `<text class="forecast-region-label" x="${left + 8}" y="${top + 14}">Actual sales only</text>`}
         <path class="forecast-history-line" d="${historyPath}"></path>
-        <path class="forecast-prediction-line" d="${forecastPath}"></path>
+        ${forecastPath ? `<path class="forecast-prediction-line" d="${forecastPath}"></path>` : ''}
         ${actualPoints}${predictedPoints}
         ${labels}
         <text class="forecast-axis-label" x="${left + chartWidth / 2}" y="${height - 3}" text-anchor="middle">Date</text>
     </svg>
-    <div class="forecast-legend"><span><i class="forecast-legend-actual"></i>Actual sales</span><span><i class="forecast-legend-predicted"></i>Predicted demand</span>${showRange ? '<span><i class="forecast-legend-range"></i>Estimated range</span>' : ''}</div>
-    <p class="forecast-chart-note">${showRange ? 'The shaded area shows the range of errors seen during model checks. It is an estimate, not a guarantee.' : 'The estimated range is hidden because there is not enough past model-check data.'}</p>`;
+    <div class="forecast-legend"><span><i class="forecast-legend-actual"></i>Actual sales</span>${forecastItems.length ? `<span><i class="forecast-legend-predicted"></i>Predicted demand</span>${showRange ? '<span><i class="forecast-legend-range"></i>Estimated range</span>' : ''}` : ''}</div>
+    <p class="forecast-chart-note">${forecastMessage}</p>`;
 }
 
 function renderForecastModelComparison(items) {
@@ -1593,7 +1684,7 @@ function renderForecastModelComparison(items) {
     }
     target.innerHTML = `<div class="table-scroll"><table><thead><tr><th>Method</th><th>Rolling validation MAE ↓</th><th>RMSE</th><th>MAPE*</th><th>Selected for products</th></tr></thead><tbody>${rows.map(row =>
         `<tr><th scope="row">${escapeAdmin(row.method)}</th><td>${forecastNumber(row.mae, 2)} units</td><td>${forecastNumber(row.rmse, 2)} units</td><td>${row.mape === null ? 'N/A' : `${forecastNumber(row.mape, 1)}%`}</td><td>${row.selectedCount}</td></tr>`
-    ).join('')}</tbody></table></div><p class="forecast-chart-note">Scores aggregate ${rows[0].observations} older held-out product-days across forecastable products; the latest 7 days are reserved for the displayed accuracy KPI. *MAPE excludes days with zero actual sales. A lower error is better.</p>`;
+    ).join('')}</tbody></table></div><p class="forecast-chart-note">Scores aggregate ${rows[0].observations} older held-out product-days across forecastable products; the latest 7 days are reserved as a separate holdout. *MAPE excludes days with zero actual sales. A lower error is better.</p>`;
 }
 
 function renderForecastProductBars(products, branch, horizon) {
