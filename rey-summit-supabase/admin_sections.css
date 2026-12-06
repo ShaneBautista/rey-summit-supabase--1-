@@ -225,6 +225,11 @@ h3 {
     font: 16px 'DM Sans', sans-serif;
 }
 
+.forecast-revenue-month-label {
+    fill: var(--muted);
+    font: 12px 'DM Sans', sans-serif;
+}
+
 .forecast-revenue-line {
     fill: none;
     stroke: var(--summit-blue);

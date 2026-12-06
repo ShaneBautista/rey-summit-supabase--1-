@@ -868,7 +868,7 @@ function renderBranchSalesChart(rows) {
     const left = 96;
     const right = 18;
     const top = 20;
-    const bottom = 54;
+    const bottom = 38;
     const chartWidth = width - left - right;
     const chartHeight = height - top - bottom;
     const gridLines = Array.from({ length: 4 }, (_, index) => {
@@ -1466,7 +1466,7 @@ function renderForecastRevenueChart(historyValues, forecastValues, historyDates,
     const left = width < 700 ? 68 : 112;
     const right = width < 700 ? 16 : 24;
     const top = 18;
-    const bottom = 38;
+    const bottom = 54;
     const chartWidth = width - left - right;
     const chartHeight = height - top - bottom;
     const maximum = Math.max(...values, 0);
@@ -1501,18 +1501,22 @@ function renderForecastRevenueChart(historyValues, forecastValues, historyDates,
         return date.toISOString().slice(0, 10);
     });
     const dates = historyDates.concat(futureDates);
-    const labelIndexes = Array.from(new Set([
-        0,
-        Math.floor((pointCount - 1) / 2),
-        historyCount ? historyCount - 1 : 0,
-        pointCount - 1,
-    ]));
-    const labels = labelIndexes.map(index => {
+    const labelCount = Math.max(2, Math.floor(chartWidth / 72) + 1);
+    const labelIndexes = Array.from({ length: labelCount }, (_, index) =>
+        Math.round((pointCount - 1) * index / (labelCount - 1)));
+    const labels = labelIndexes.map((index, labelIndex) => {
         const date = new Date(`${dates[index]}T00:00:00Z`);
-        const label = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+        const fullDate = date.toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric',
+            timeZone: 'UTC',
+        });
         const anchor = pointCount === 1 || (index !== 0 && index !== pointCount - 1) ?
             'middle' : index === 0 ? 'start' : 'end';
-        return `<text class="forecast-revenue-date-label" x="${xAt(index)}" y="${height - 3}" text-anchor="${anchor}">${label}</text>`;
+        const previousDate = labelIndex ? new Date(`${dates[labelIndexes[labelIndex - 1]]}T00:00:00Z`) : null;
+        const monthLabel = !previousDate || previousDate.getUTCMonth() !== date.getUTCMonth() ?
+            `<text class="forecast-revenue-month-label" x="${xAt(index)}" y="${height - 4}" text-anchor="${anchor}">${date.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })}</text>` : '';
+        return `<text class="forecast-revenue-date-label" x="${xAt(index)}" y="${height - 21}" text-anchor="${anchor}"><title>${fullDate}</title>${date.getUTCDate()}</text>${monthLabel}`;
     }).join('');
     target.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="forecastRevenueChartTitle forecastRevenueChartDescription">
         <title id="forecastRevenueChartTitle">Daily revenue trend and forecast</title>
